@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小小科學家｜曉臻試聽室</title>
+<style>
+*{box-sizing:border-box}body{background:linear-gradient(155deg,#172747,#102039 65%,#163b4b);color:#fff;font:16px/1.55 system-ui,sans-serif;min-height:100vh;margin:0}main{max-width:480px;margin:auto;padding:30px 19px}header{display:flex;align-items:center;justify-content:space-between;color:#ffda87;letter-spacing:2px;font-size:14px}h1{margin:0;font-size:28px}p{margin:8px 0 16px;color:#c2d4ed}nav{display:flex;gap:8px}button{font:inherit;cursor:pointer;color:inherit;background:#23395a;border:1px solid #415577;border-radius:16px;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}nav button{flex:1;padding:9px 0}button[aria-pressed=true]{background:#ffda87;color:#212e48;border-color:#ffda87}article{display:grid;place-items:center;min-height:125px;text-align:center;font-size:21px;line-height:1.6;padding:12px;font-weight:650}section{display:grid;gap:10px}section button{display:flex;align-items:center;text-align:left;gap:14px;width:100%;padding:13px 16px}section strong{display:block;font-size:18px}small{color:#cad9ea;font-size:14px}b{background:#a6ecdf;color:#123149;border-radius:50%;display:grid;place-items:center;width:42px;height:42px;flex:none}i{margin-left:auto;font-size:16px;font-style:normal}section .on{border-color:#a6ecdf;background:#1b4b5a}footer{display:flex;gap:9px;margin:18px 0 8px}footer button:first-child{flex:1;background:#a6ecdf;color:#18364b;font-weight:700}aside{text-align:center;color:#c8d7ee;font-size:14px;min-height:26px}a{color:#a6ecdf}details{margin-top:18px;font-size:14px;color:#bbcede}summary{cursor:pointer}
+</style>
+<main><header>小小科學家 · 語音試聽 <svg width="64" height="58" viewBox="0 0 64 58" aria-hidden="true"><path fill="#ffda87" d="M38 4A24 24 0 1 0 58 41A26 26 0 0 1 38 4"/><path fill="#a6ecdf" d="M49 4l2 8 8 2-8 2-2 8-2-8-8-2 8-2zM10 2l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/></svg></header>
+<h1>曉臻的三種語氣</h1><p>先選一句，再點下方版本試聽。</p>
+<nav aria-label="試聽句子"><button>好奇提問</button><button>開心鼓勵</button><button>知識解說</button></nav>
+<article></article>
+<section><button><b>A</b><span><strong>原始錄音</strong><small>保留錄音原有的節奏</small></span><i>▶</i></button>
+<button><b>B</b><span><strong>活潑老師</strong><small>輕快有起伏，適合整堂課</small></span><i>▶</i></button>
+<button><b>C</b><span><strong>探險隊長</strong><small>重音更明顯，適合闖關</small></span><i>▶</i></button></section>
+<footer><button id="all">▶　依序聽 A、B、C</button><button id="stop">■ 停止</button></footer>
+<aside role="status" aria-live="polite"></aside>
+<details><summary>關於試聽</summary><p>三版使用同一段曉臻錄音。B、C 在裝置上調整音高與速度，遊戲設定不會改變。若沒有聲音，請確認媒體音量與靜音模式，或用 Safari 開啟。</p><a id="raw">直接播放原始錄音</a></details></main>
+<script>
+'use strict';
+const lines=[['月亮為什麼一下圓、一下彎？','8b895cfb762b'],['答對啦！','bdd00665f51f'],['月亮本身沒有被咬掉，也沒有變成彎彎的形狀。','45fb1f01c1a1']];
+const curves=[
+ [[1.01,1.04,1.02,1.005,1.035,1.016,1.01,1.046,1.052],[1.02,1.07,1.042,1.003,1.064,1.035,1.009,1.075,1.09]],
+ [[1.018,1.056,1.036,1.05,1.016],[1.034,1.09,1.051,1.082,1.02]],
+ [[1.005,1.028,1.016,1.005,1.033,1.016,1.002],[1.02,1.055,1.031,1.008,1.059,1.032,1.002]]
+];
+const $=s=>document.querySelector(s),tabs=[...document.querySelectorAll('nav button')],buttons=[...document.querySelectorAll('section button')],note=$('aside'),cache=[];
+let ctx,source,timer,turn=0,choice=0;
+function url(i){return 'voice-zh/'+lines[i][1]+'.mp3?v=3'}
+function bytes(i){
+ if(!cache[i])cache[i]=fetch(url(i)).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()}).catch(()=>{cache[i]=null;return null});
+ return cache[i]
+}
+function mark(i){buttons.forEach((b,k)=>{b.classList.toggle('on',i===k);b.querySelector('i').textContent=k===i?'♪':'▶'})}
+function stop(){turn++;clearTimeout(timer);if(source){source.onended=null;try{source.stop()}catch{}source=null}mark(-1);note.textContent=''}
+function select(i){stop();choice=i;tabs.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));$('article').textContent=lines[i][0];$('#raw').href=url(i);bytes(i)}
+async function play(mode,sequence=false){
+ stop();const id=turn,row=choice;
+ try{
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+  const ready=ctx.resume();note.textContent='正在準備聲音…';
+  const [,data]=await Promise.all([ready,bytes(row)]);
+  if(id!==turn)return;if(!data)throw Error();
+  const audio=await new Promise((ok,no)=>ctx.decodeAudioData(data.slice(0),ok,no));
+  if(id!==turn)return;
+  const x=audio.getChannelData(0);let left=0,right=x.length;
+  while(left<right&&Math.abs(x[left])<.003)left++;
+  while(right>left&&Math.abs(x[right-1])<.003)right--;
+  if(left===right)throw Error();
+  function start(i){
+   if(id!==turn)return;
+   const s=ctx.createBufferSource();source=s;s.buffer=audio;s.connect(ctx.destination);
+   const t=ctx.currentTime+.015,from=i?Math.max(0,left/audio.sampleRate-.06):0,to=i?Math.min(audio.duration,right/audio.sampleRate+.14):audio.duration;
+   if(i){
+    const c=curves[row][i-1],avg=(c.reduce((a,b)=>a+b,0)-(c[0]+c[c.length-1])/2)/(c.length-1);
+    s.playbackRate.setValueCurveAtTime(new Float32Array(c),t,(to-from)/avg)
+   }
+   mark(i);note.textContent='播放中　'+['A 原始錄音','B 活潑老師','C 探險隊長'][i];
+   s.onended=()=>{if(id!==turn)return;source=null;mark(-1);if(sequence&&i<2){note.textContent='下一段　'+['B','C'][i];timer=setTimeout(()=>start(i+1),650)}else note.textContent='播放完畢'};
+   s.start(t,from,to-from)
+  }
+  start(mode)
+ }catch{if(id===turn){stop();note.textContent='無法播放，請用 Safari 開啟後再試。';$('details').open=true}}
+}
+tabs.forEach((b,i)=>b.onclick=()=>select(i));buttons.forEach((b,i)=>b.onclick=()=>play(i));$('#all').onclick=()=>play(0,true);$('#stop').onclick=stop;window.addEventListener('pagehide',stop);select(0);
+</script></html>
