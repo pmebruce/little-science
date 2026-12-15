@@ -32,6 +32,8 @@ function loadManifest(){
  return mapReady;
 }
 loadManifest();
+window.addEventListener('online',function(){if(!map)loadManifest()});
+window.addEventListener('pagehide',function(){synth.cancel()});
 function url(f){return BASE+f+'?v='+VER}
 // Start fetching a small first group without unlocking audio or decoding the whole library.
 var firstBytes={};
@@ -45,7 +47,17 @@ function takeClip(f){
  var p=firstBytes[f];delete firstBytes[f];
  return p?p.then(function(b){return b||readClip(f)}):readClip(f);
 }
-function load(f){if(buffers[f])return Promise.resolve(buffers[f]);if(!ctx)return Promise.reject();if(!loading[f])loading[f]=takeClip(f).then(function(b){return new Promise(function(ok,no){ctx.decodeAudioData(b,ok,no)})}).then(function(b){delete loading[f];buffers[f]=b;var keys=Object.keys(buffers);if(keys.length>40)delete buffers[keys[0]];return b}).catch(function(e){delete loading[f];throw e});return loading[f]}
+// Bound retained PCM independently of the number of recordings.
+function rememberClip(f,b){
+ buffers[f]=b;
+ var keys=Object.keys(buffers),bytes=0;
+ for(var i=keys.length-1;i>=0;i--){
+  var clip=buffers[keys[i]];
+  bytes+=clip.length*clip.numberOfChannels*4;
+  if(keys.length-i>40||bytes>24*1024*1024)delete buffers[keys[i]];
+ }
+}
+function load(f){if(buffers[f])return Promise.resolve(buffers[f]);if(!ctx)return Promise.reject();if(!loading[f])loading[f]=takeClip(f).then(function(b){return new Promise(function(ok,no){ctx.decodeAudioData(b,ok,no)})}).then(function(b){delete loading[f];rememberClip(f,b);return b}).catch(function(e){delete loading[f];throw e});return loading[f]}
 function warm(){if(warmed||!map)return;warmed=true;var list=eager.slice(0,16),i=0;function next(){if(i>=list.length)return;load(list[i++]).catch(function(){}).then(next)}for(var k=0;k<4;k++)next()}
 function unlock(){var AC=window.AudioContext||window.webkitAudioContext;try{if(AC&&!ctx){ctx=new AC({latencyHint:'interactive'});warm()}if(ctx&&ctx.state!=='running')ctx.resume().catch(function(){});if(ctx&&!unlocked){unlocked=true;var s=ctx.createBufferSource();s.buffer=ctx.createBuffer(1,1,22050);s.connect(ctx.destination);s.start(0)}}catch(e){}if(!htmlAudio&&window.Audio){try{htmlAudio=new Audio();htmlAudio.preload='auto'}catch(e){}}}
 ['pointerdown','touchstart','touchend','mousedown','keydown'].forEach(function(t){window.addEventListener(t,unlock,{capture:true,passive:true})});
@@ -193,7 +205,7 @@ function playHtml(item){
   }
   function failed(){if(isCurrent())toNative(item)}
   htmlAudio.onplaying=started;
-  htmlAudio.onended=function(){clearTimeout(startTimer);index++;step()};
+  htmlAudio.onended=function(){if(!isCurrent())return;clearTimeout(startTimer);index++;step()};
   htmlAudio.onerror=failed;
   try{
    htmlAudio.volume=volume;
@@ -227,7 +239,7 @@ function playItem(item){
  Promise.all(item.fs.map(load)).then(function(b){if(!settled){settled=true;clearTimeout(t);playBuffers(item,b)}},function(){if(!settled){settled=true;clearTimeout(t);playHtml(item)}})}
 synth.speak=function(u){
  if(cur&&!cur.native&&isChinese(u)&&norm(cur.u.text)===norm(u.text)&&cur.u.rate===u.rate&&!queue.length&&cur.u===u)return;
- if(!cur&&!queue.length&&(!isChinese(u)||(map&&!lookup(u))))return nativeLesson(u);
+ if(!cur&&!queue.length&&!isChinese(u))return nativeLesson(u);
  queue.push({u:u});
  pump();
 };
