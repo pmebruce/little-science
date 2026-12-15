@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>語音試聽｜小小科學家</title>
+<style>
+body{margin:0 auto;padding:32px 20px;max-width:480px;background:#edf7f4;color:#173941;font:17px/1.65 system-ui}
+h1{font-size:29px;margin:12px 0}small,a{color:#265f61}button{display:block;width:100%;padding:17px;margin:12px 0;border:0;background:#fff;color:inherit;font:inherit;text-align:left;border-radius:18px;box-shadow:0 2px 5px #16444812}
+button:active{background:#fde5a4}strong{display:block;color:#176964;font-size:15px}section{background:#153e46;color:white;padding:16px;border-radius:18px;margin:20px 0}p{margin:6px 0}#log{white-space:pre-line;font-variant-numeric:tabular-nums}
+</style>
+<a href="./">‹ 小小科學家</a><h1>語音試聽</h1>
+<p>點一下播放，再點同一句測試預載後的反應。快速切換可檢查上一句是否停下。</p>
+<button><strong>B　日常教學</strong>動手試，觀察變化</button>
+<button><strong>C　闖關</strong>先猜猜看</button>
+<button><strong>C　獎勵</strong>太棒了！</button>
+<section aria-live="polite"><div id="status">請選一句試聽</div><div id="log"></div></section>
+<small>從按下按鈕到 Web Audio 預計出現第一個聲音的時間，含開頭留白。未計入喇叭或耳機延遲。預載目標低於 150 毫秒。測試紀錄只留在這個頁面。</small>
+<script src="natural-voice.js?v=3&amp;player=9" data-v="3"></script>
+<script>
+const statusBox=document.querySelector('#status'),log=document.querySelector('#log');
+const historyRows=[];
+let current=null;
+if(window.AudioBufferSourceNode){
+ const original=AudioBufferSourceNode.prototype.start;
+ AudioBufferSourceNode.prototype.start=function(...args){
+  const result=original.apply(this,args);
+  if(!this.__clip||!current)return result;
+  const t=current,ctx=this.context,rate=this.buffer.sampleRate,x=this.buffer.getChannelData(0);
+  let pos=Math.floor((args[1]||0)*rate),i=pos;
+  while(i<x.length&&Math.abs(x[i])<.003)i++;
+  const delay=Math.max(0,(args[0]||0)-ctx.currentTime)+(i-pos)/rate;
+  const ms=Math.round(performance.now()-t.start+delay*1000);
+  const warm=t.buffers.includes(this.buffer);
+  historyRows.unshift(t.name+' · '+(warm?'已預載':'首次載入')+' '+ms+' ms');
+  log.textContent=historyRows.slice(0,6).join('\n');
+  t.measured=true;
+  return result;
+ };
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{
+ if(!window.NaturalVoice||!window.SpeechSynthesisUtterance){statusBox.textContent='裝置未提供語音功能';return}
+ const t=current={start:performance.now(),name:b.firstChild.textContent.slice(0,1),buffers:Object.values(NaturalVoice.buffers)};
+ speechSynthesis.cancel();NaturalVoice.unlock();
+ const u=new SpeechSynthesisUtterance(b.lastChild.textContent);
+ u.lang='zh-TW';statusBox.textContent='載入中…';
+ u.onstart=()=>{if(t===current)statusBox.textContent=t.measured?'播放中':'播放中，無法量測時間'};
+ u.onend=()=>{if(t===current)statusBox.textContent=t.measured?'播放完畢':'播放完畢，無法量測時間'};
+ u.onerror=()=>{if(t===current)statusBox.textContent='未能播放，請重試'};
+ speechSynthesis.speak(u);
+};
+</script></html>
